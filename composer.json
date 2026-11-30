@@ -1,4 +1,4 @@
-﻿{
+{
     "name": "eduflow/simple-lms-backend",
     "type": "project",
     "description": "Simple Learning Management System (LMS) RESTful API built with Laravel & Sanctum",
