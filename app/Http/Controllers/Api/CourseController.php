@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\Category;
 use App\Models\Course;
 use App\Models\Enrollment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class CourseController extends Controller
 {
@@ -40,6 +42,24 @@ class CourseController extends Controller
         return response()->json(['data' => $query->latest()->get()]);
     }
 
+    private function resolveCategoryId(Request $request, ?int $fallbackId = null): ?int
+    {
+        if ($request->has('category_name')) {
+            $name = trim((string) $request->input('category_name', ''));
+            if ($name === '') {
+                return null;
+            }
+            $slug = Str::slug($name);
+            $category = Category::firstOrCreate(
+                ['slug' => $slug !== '' ? $slug : strtolower($name)],
+                ['name' => $name]
+            );
+            return $category->id;
+        }
+
+        return $request->filled('category_id') ? $request->integer('category_id') : $fallbackId;
+    }
+
     public function store(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -47,6 +67,7 @@ class CourseController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string'],
             'category_id' => ['nullable', 'exists:categories,id'],
+            'category_name' => ['nullable', 'string', 'max:120'],
             'teacher_id' => ['nullable', 'exists:users,id'],
             'thumbnail' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'is_published' => ['sometimes', 'boolean'],
@@ -63,7 +84,7 @@ class CourseController extends Controller
 
         $course = Course::create([
             'teacher_id' => $teacherId,
-            'category_id' => $validated['category_id'] ?? null,
+            'category_id' => $this->resolveCategoryId($request),
             'title' => $validated['title'],
             'description' => $validated['description'],
             'thumbnail' => $thumbnailPath,
@@ -128,9 +149,15 @@ class CourseController extends Controller
             'title' => ['sometimes', 'required', 'string', 'max:255'],
             'description' => ['sometimes', 'required', 'string'],
             'category_id' => ['nullable', 'exists:categories,id'],
+            'category_name' => ['nullable', 'string', 'max:120'],
             'thumbnail' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'is_published' => ['sometimes', 'boolean'],
         ]);
+
+        unset($validated['category_name']);
+        if ($request->has('category_name') || $request->has('category_id')) {
+            $validated['category_id'] = $this->resolveCategoryId($request, $course->category_id);
+        }
 
         if ($request->hasFile('thumbnail')) {
             if ($course->thumbnail) {
